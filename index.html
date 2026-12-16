@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Camber and Deflection Monitoring Report">
   <title>Camber and Deflection Monitoring Report</title>
-  <link rel="stylesheet" href="./styles.css?v=20261031-signature">
+  <link rel="stylesheet" href="./styles.css?v=20261216-scale">
 </head>
 <body>
   <div class="toolbar no-print">
@@ -63,6 +63,18 @@
     <div id="tables"></div>
 
     <section id="chartSection" class="chart-section hidden">
+      <div class="scale-tools no-print">
+        <label for="verticalScale">Vertical scale</label>
+        <select id="verticalScale">
+          <option value="auto">Auto</option>
+          <option value="50">±50 mm</option>
+          <option value="100" selected>±100 mm</option>
+          <option value="150">±150 mm</option>
+          <option value="200">±200 mm</option>
+          <option value="300">±300 mm</option>
+        </select>
+        <span id="scaleInfo" role="status"></span>
+      </div>
       <div class="chart-heading">
         <div><strong>Stage Comparison</strong><small>Normalized to the chord line of each dataset · unit: mm</small></div>
         <div id="legend" class="legend"></div>
@@ -98,7 +110,8 @@
   </main>
 
   <div id="errorPanel" class="error-panel hidden no-print"></div>
-  <script src="./app.js?v=20261107-1"></script>
+  <script src="./chainage-fallback.js?v=20261216-1"></script>
+  <script src="./app.js?v=20261216-2"></script>
 </body>
 </html>
 

@@ -120,15 +120,25 @@ async function loadSpanData(span){
     ["wir","WIR",`select A,B,C,D,E,F,G,H,I where A is not null`]
   ];
   const result={};
-  const chainageResponse=await fetch("./project-chainage.json?v=20261030-1",{cache:"no-store"});
-  if(!chainageResponse.ok)throw new Error("Unable to load project chainage reference.");
-  result.chainage=await chainageResponse.json();
+  result.chainage=await loadChainage();
   for(const [key,sheet,query] of tasks){
     try{ result[key]=rows(await gviz(sheet,query)); }
     catch(err){ result[key]=[]; result[key+"Error"]=err.message; }
   }
   result.wir=(result.wir||[]).filter(r=>wirSpanKey(r[0],r[2])===wirSpanKey(span));
   return result;
+}
+async function loadChainage(){
+  const backup=globalThis.projectChainageFallback;
+  if(globalThis.location?.protocol==="file:" && Array.isArray(backup))return backup;
+  try{
+    const response=await fetch("./project-chainage.json?v=20261030-1",{cache:"no-store"});
+    if(response.ok){
+      const data=await response.json();
+      if(Array.isArray(data)&&data.length)return data;
+    }
+  }catch(error){console.warn("Chainage file unavailable",error);}
+  return Array.isArray(backup)?backup:[];
 }
 function elevationMap(list){
   const m=new Map();
@@ -341,19 +351,30 @@ function renderBridge(joints){
   svg+=`<line class="schematic-edge" x1="${left}" y1="106" x2="${right}" y2="106"/></svg>`;
   $("#miniBridge").innerHTML=svg;
 }
+function verticalAxis(vals,choice){
+  if(choice==="auto"){
+    const lo=Math.min(-30,...vals),hi=Math.max(38,...vals),pad=Math.max(8,(hi-lo)*.12);
+    return {min:Math.floor((lo-pad)/10)*10,max:Math.ceil((hi+pad)/10)*10,ticks:6};
+  }
+  const requested=Number(choice)||100;
+  const peak=Math.max(0,...vals.map(Math.abs));
+  const max=peak>requested+1e-7?Math.ceil(peak*1.05/10)*10:requested;
+  return {min:-max,max,ticks:10,expanded:max>requested};
+}
 function renderChart(m){
   const svg=$("#chart"), W=1000,H=330,p={l:58,r:22,t:20,b:42};
   let series=[["Design",m.nDesign,false],["Stage 0 - As Cast",m.n0,false],["Stage 1 - After Stitching",m.n1,false],["Stage 2 - After Stressing",m.n2,false]];
   if(state.revision!=="after")series.push(["Final Alignment - Before Joint Check",m.nFinalBefore,true],["Upon Completion - Before Joint Check",m.nUponBefore,true]);
   if(state.revision!=="before")series.push(["Final Alignment - After Joint Check",m.nFinalAfter,false],["Upon Completion - After Joint Check",m.nUponAfter,false]);
   const vals=series.flatMap(s=>s[1]).filter(v=>v!=null&&Number.isFinite(v));
-  let min=Math.min(-30,...vals),max=Math.max(38,...vals); const pad=Math.max(8,(max-min)*.12);min=Math.floor((min-pad)/10)*10;max=Math.ceil((max+pad)/10)*10;
+  const {min,max,ticks,expanded}=verticalAxis(vals,$("#verticalScale").value);
+  $("#scaleInfo").textContent=(expanded?"Expanded to fit data: ":"Range: ")+min+" to +"+max+" mm";
   const chainageAxis=m.finalUsesUpon&&m.xs.every(v=>v!=null)&&m.finalXs.slice(0,m.finalJointCount).every(v=>v!=null);
   const allXs=chainageAxis?[...m.xs,...m.finalXs,...m.uponXs].filter(v=>v!=null):[];
   const xMin=Math.min(...allXs),xMax=Math.max(...allXs);
   const x=(i,coords=m.xs)=>p.l+(W-p.l-p.r)*(chainageAxis?(coords[i]-xMin)/(xMax-xMin):(m.joints.length<=1?0:i/(m.joints.length-1))), y=v=>p.t+(H-p.t-p.b)*(max-v)/(max-min);
   let html="";
-  const ticks=6;for(let i=0;i<=ticks;i++){const v=min+(max-min)*i/ticks,yy=y(v);html+=`<line class="gridline" x1="${p.l}" y1="${yy}" x2="${W-p.r}" y2="${yy}"/><text class="axis-text" x="${p.l-8}" y="${yy+4}" text-anchor="end">${mm(v)}</text>`;}
+  for(let i=0;i<=ticks;i++){const v=min+(max-min)*i/ticks,yy=y(v);html+=`<line class="${v===0?'axis':'gridline'}" x1="${p.l}" y1="${yy}" x2="${W-p.r}" y2="${yy}"/><text class="axis-text" x="${p.l-8}" y="${yy+4}" text-anchor="end">${mm(v)}</text>`;}
   html+=`<line class="axis" x1="${p.l}" y1="${p.t}" x2="${p.l}" y2="${H-p.b}"/><line class="axis" x1="${p.l}" y1="${H-p.b}" x2="${W-p.r}" y2="${H-p.b}"/>`;
   m.joints.forEach((j,i)=>html+=`<text class="axis-text" x="${x(i)}" y="${H-p.b+20}" text-anchor="middle">${chainageAxis?chainageText(m.xs[i]):j}</text>`);
   html+=`<text class="axis-text" x="${W/2}" y="${H-5}" text-anchor="middle">${chainageAxis?'Project Chainage (m)':'Joint No.'}</text><text class="axis-text" transform="translate(14 ${H/2}) rotate(-90)" text-anchor="middle">Normalized value (mm)</text>`;
@@ -412,6 +433,15 @@ async function init(){
   $("#dateField").textContent=`${reportDate.toLocaleDateString("en-US",{month:"long"})} ${reportDate.getDate()} ${reportDate.getFullYear()}`;
   $("#printBtn").addEventListener("click",printReport);$("#refreshBtn").addEventListener("click",refresh);
   $("#spanSelect").addEventListener("change",e=>{state.span=e.target.value;refresh();});
+  const scale=$("#verticalScale");
+  try{
+    const saved=localStorage.getItem("camber.verticalScale");
+    if(Array.from(scale.options).some(o=>o.value===saved))scale.value=saved;
+  }catch{}
+  scale.addEventListener("change",()=>{
+    try{localStorage.setItem("camber.verticalScale",scale.value);}catch{}
+    if(state.data&&state.view==="comparison")renderChart(buildModel(state.data));
+  });
   document.querySelectorAll("[data-point]").forEach(btn=>btn.addEventListener("click",()=>{
     document.querySelectorAll("[data-point]").forEach(b=>b.classList.toggle("active",b===btn));state.point=btn.dataset.point;render();
   }));
