@@ -207,16 +207,23 @@ function pierReference(piers,id){
   if(l&&r&&Math.abs(l.km-r.km)<0.000001)return {km:l.km,n:(l.n+r.n)/2,e:(l.e+r.e)/2};
   return undefined;
 }
-function normalized(values,xs,invert=false){
-  const out=Array(values.length).fill(null);
-  const valid=values.map((v,i)=>({v:num(v),x:num(xs[i]),i})).filter(o=>o.v!=null&&o.x!=null);
-  if(valid.length<2) return out;
-  const a=valid[0],b=valid[valid.length-1],dx=b.x-a.x || (b.i-a.i || 1);
-  valid.forEach(o=>{
-    const t=(o.x-a.x)/dx, chord=a.v+(b.v-a.v)*t;
-    out[o.i]=(invert ? -(o.v-chord) : (o.v-chord))*1000;
-  });
+// Metres in, millimetres out. Never substitute interior observations for span ends.
+function normalized(values,xs,invert=false,count=values.length){
+  const out=values.map(()=>null), last=count-1;
+  if(last<1 || ![values[0],values[last],xs[0],xs[last]].every(Number.isFinite))return out;
+  const dx=xs[last]-xs[0];
+  if(!dx)return out;
+  for(let i=0;i<count;i++){
+    if(!Number.isFinite(values[i])||!Number.isFinite(xs[i]))continue;
+    const t=(xs[i]-xs[0])/dx;
+    if(t<0||t>1)continue;
+    const chord=values[0]+(values[last]-values[0])*t;
+    out[i]=i===0||i===last?0:(values[i]-chord)*(invert?-1000:1000);
+  }
   return out;
+}
+function designProfile(levels,design,xs,count=design.length){
+  return normalized(diff(levels,design),xs,false,count);
 }
 // Relative chord calculations do not require an absolute project chainage.
 // Use only surveyed design coordinates; never infer equal joint spacing.
@@ -244,8 +251,10 @@ function buildModel(data){
   const designMax=Math.max(0,...[...design.values()].map(x=>x.joint||0));
   const uponDesignMax=Math.max(0,...[...uponDesign.values()].map(x=>x.joint||0));
   const max=designMax || uponDesignMax || Math.max(0,...all.map(x=>x.joint||0)), joints=Array.from({length:max},(_,i)=>i+1);
-  const xs=chainage(design,uponDesign,joints,state.point,state.span,data.chainage||[]);
-  const relativeXs=normalizationDistances(design,uponDesign,joints,state.point,xs);
+  // A separate Upon layout may number different stations identically.
+  const baseGeometry=designMax?design:uponDesign;
+  const xs=chainage(baseGeometry,new Map(),joints,state.point,state.span,data.chainage||[]);
+  const relativeXs=normalizationDistances(baseGeometry,new Map(),joints,state.point,xs);
   const zDesign=arrayFor(design,joints,state.point,"z");
   const zAs=arrayFor(ascast,joints,state.point,"z"), zStitching=arrayFor(stitching,joints,state.point), zStressing=arrayFor(stressing,joints,state.point);
   const zFinalBefore=arrayFor(finalBefore,joints,state.point,"z"), zFinalAfter=arrayFor(finalAfter,joints,state.point,"z");
@@ -259,10 +268,16 @@ function buildModel(data){
   const finalDistances=finalUsesUpon?uponRelativeXs:relativeXs;
   const finalDesign=finalUsesUpon?arrayFor(uponDesign,joints,state.point,"z"):zDesign;
   const zUponBefore=arrayFor(uponBefore,joints,state.point,"z"), zUponAfter=arrayFor(uponAfter,joints,state.point,"z");
-  const n0=normalized(zAs,relativeXs), n1=normalized(zStitching,relativeXs,!isCis), n2=normalized(zStressing,relativeXs,!isCis);
-  const nDesign=normalized(zDesign,relativeXs), nFinalBefore=normalized(zFinalBefore,finalDistances), nFinalAfter=normalized(zFinalAfter,finalDistances);
-  const nUponBefore=normalized(zUponBefore,uponRelativeXs), nUponAfter=normalized(zUponAfter,uponRelativeXs);
-  return {isCis,joints,xs,uponXs,uponJointCount,finalUsesUpon,finalJointCount,finalXs,finalDesign,zDesign,zAs,zStitching,zStressing,stage4Design,zFinalBefore,zFinalAfter,zUponBefore,zUponAfter,
+  const n0=designProfile(zAs,zDesign,relativeXs);
+  // Staff readings increase downwards; CIS entries are already elevations.
+  const stressingProfile=readings=>designProfile(isCis?readings:readings.map(v=>v==null?null:-v),zDesign,relativeXs);
+  const n1=stressingProfile(zStitching), n2=stressingProfile(zStressing);
+  const nDesign=zDesign.map(v=>v==null?null:0);
+  const finalProfile=z=>designProfile(z,finalDesign,finalDistances,finalJointCount);
+  const uponProfile=z=>designProfile(z,stage4Design,uponRelativeXs,uponJointCount);
+  const nFinalBefore=finalProfile(zFinalBefore), nFinalAfter=finalProfile(zFinalAfter);
+  const nUponBefore=uponProfile(zUponBefore), nUponAfter=uponProfile(zUponAfter);
+  return {isCis,joints,xs,relativeXs,uponXs,uponRelativeXs,hasUponLayout:special,uponJointCount,finalUsesUpon,finalJointCount,finalXs,finalDesign,zDesign,zAs,zStitching,zStressing,stage4Design,zFinalBefore,zFinalAfter,zUponBefore,zUponAfter,
     n0,n1,n2,nDesign,nFinalBefore,nFinalAfter,nUponBefore,nUponAfter,d01:diff(n1,n0),d12:diff(n2,n1),
     finalBeforeAvailable:zFinalBefore.some(v=>v!=null),uponBeforeAvailable:zUponBefore.some(v=>v!=null),
     finalAfterAvailable:zFinalAfter.some(v=>v!=null),uponAfterAvailable:zUponAfter.some(v=>v!=null),
@@ -301,7 +316,7 @@ function wirText(rows,stage){
 }
 function renderTables(m){
   const both=state.revision==="both", before=state.revision==="before";
-  if(state.view==="comparison"){tables.innerHTML="";return;}
+  if(state.view==="comparison"||state.view==="profile"){tables.innerHTML="";return;}
   const parts=[];
   const finalModel={...m,joints:m.joints.slice(0,m.finalJointCount),xs:m.finalXs.slice(0,m.finalJointCount)};
   const finalRowsFor=rows=>rows.map(r=>[r[0],r[1].slice(0,m.finalJointCount),...r.slice(2)]);
@@ -369,7 +384,7 @@ function renderChart(m){
   const vals=series.flatMap(s=>s[1]).filter(v=>v!=null&&Number.isFinite(v));
   const {min,max,ticks,expanded}=verticalAxis(vals,$("#verticalScale").value);
   $("#scaleInfo").textContent=(expanded?"Expanded to fit data: ":"Range: ")+min+" to +"+max+" mm";
-  const chainageAxis=m.finalUsesUpon&&m.xs.every(v=>v!=null)&&m.finalXs.slice(0,m.finalJointCount).every(v=>v!=null);
+  const chainageAxis=m.xs.length>1&&m.xs.every(Number.isFinite)&&m.xs.at(-1)>m.xs[0]&&m.uponXs.slice(0,m.uponJointCount).every(Number.isFinite);
   const allXs=chainageAxis?[...m.xs,...m.finalXs,...m.uponXs].filter(v=>v!=null):[];
   const xMin=Math.min(...allXs),xMax=Math.max(...allXs);
   const x=(i,coords=m.xs)=>p.l+(W-p.l-p.r)*(chainageAxis?(coords[i]-xMin)/(xMax-xMin):(m.joints.length<=1?0:i/(m.joints.length-1))), y=v=>p.t+(H-p.t-p.b)*(max-v)/(max-min);
@@ -395,6 +410,10 @@ function render(){
   renderTables(m);renderBridge(m.joints);
   const chartSection=$("#chartSection");chartSection.classList.toggle("hidden",state.view!=="comparison");
   if(state.view==="comparison")renderChart(m);
+  const profiles=$("#profileCharts");
+  profiles.classList.toggle("hidden",state.view!=="profile");
+  $("#report").classList.toggle("profile-view",state.view==="profile");
+  if(state.view==="profile")profiles.innerHTML=renderProfiles(m,state.span,state.revision,state.point);
   document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===state.view));
   document.querySelectorAll("[data-revision]").forEach(b=>b.classList.toggle("active",b.dataset.revision===state.revision));
   const available=[m.finalAfterAvailable,m.uponAfterAvailable,m.finalBeforeAvailable,m.uponBeforeAvailable].filter(Boolean).length;
@@ -409,7 +428,7 @@ function printFileName(){
   const work={
     final:"Final-Alignment",
     upon:"Upon-Completion-of-Parapet-Works",
-    comparison:"Comparison-and-Graph"
+    comparison:"Comparison-and-Graph",profile:"Profile-Layout-4"
   }[state.view] || "Camber-Deflection";
   const revision={before:"Original",after:"Current",both:"Original-and-Current"}[state.revision];
   return `${state.span}_${work}_${state.point}_${revision}`;
@@ -425,6 +444,7 @@ async function refresh(){
   const request=++refreshSequence,span=state.span;
   errorPanel.classList.add("hidden");statusBox.className="status loading";statusBox.textContent="Loading live data from Google Sheet...";
   tables.innerHTML='';
+  $("#profileCharts").innerHTML="";
   try{const data=await loadSpanData(span);if(request!==refreshSequence||span!==state.span)return;state.data=data;state.loadedAt=new Date();render();}
   catch(err){if(request!==refreshSequence)return;statusBox.className="status warning";statusBox.textContent="Data could not be refreshed.";errorPanel.textContent=err.message;errorPanel.classList.remove("hidden");}
 }

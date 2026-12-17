@@ -11,6 +11,9 @@ if(Math.abs(result.cp.value-12)>1e-8||Math.abs(result.ep.value-20)>1e-8)throw Er
 // Constant datum shift cancels out of camber but remains in elevation.
 actual.forEach(p=>p.z+=.1);const shifted=monitorLine('P1-2','BC',design,actual,'test');
 if(Math.abs(shifted.cp.value-12)>1e-8||Math.abs(shifted.ep.value-120)>1e-8)throw Error('Datum cancellation');
+actual.delete('BC1');
+const partial=monitorLine('P1-2','BC',design,actual,'test');
+if(partial.cp!==null||partial.baseline!=='Unavailable'||Math.abs(partial.details[1].elevation-150)>1e-7)throw Error('Missing end must suppress camber, not raw elevation');
 if(canonicalSpan('P-977NB  to P-978NB')!=='P977NB-978NB')throw Error('Span label');
 const ds=[1,2,3].map(j=>[1,j+'BCP-1',j,1,100,'SPAN P1-2']);
 const payload={design:ds,uponDesign:[],upon:[],final:[['P1-2','JOINT 2','BC',100.04]],archive:[]};

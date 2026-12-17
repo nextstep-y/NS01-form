@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Camber and Deflection Monitoring Report">
   <title>Camber and Deflection Monitoring Report</title>
-  <link rel="stylesheet" href="./styles.css?v=20261216-scale">
+  <link rel="stylesheet" href="./styles.css?v=20261216-profile">
 </head>
 <body>
   <div class="toolbar no-print">
@@ -49,6 +49,7 @@
       <button type="button" class="active" data-view="final">Final Alignment</button>
       <button type="button" data-view="upon">Upon Completion of Parapet Works</button>
       <button type="button" data-view="comparison">Comparison &amp; Graph</button>
+      <button type="button" data-view="profile">Profile Layout (4)</button>
     </nav>
 
     <section class="revision-bar no-print" aria-label="Joint check revision">
@@ -61,6 +62,7 @@
 
     <div id="status" class="status loading">Loading live data from Google Sheet...</div>
     <div id="tables"></div>
+    <section id="profileCharts" class="hidden" aria-label="Profile Layout (4)"></section>
 
     <section id="chartSection" class="chart-section hidden">
       <div class="scale-tools no-print">
@@ -111,7 +113,10 @@
 
   <div id="errorPanel" class="error-panel hidden no-print"></div>
   <script src="./chainage-fallback.js?v=20261216-1"></script>
-  <script src="./app.js?v=20261216-2"></script>
+  <script src="./profile-data.js?v=1"></script>
+  <script src="./profile-details.js?v=3"></script>
+  <script src="./profile.js?v=20261217-1"></script>
+  <script src="./app.js?v=20261217-1"></script>
 </body>
 </html>
 

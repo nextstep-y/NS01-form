@@ -46,3 +46,34 @@ select{min-width:165px;padding:0 28px 0 10px}.button{display:inline-flex;align-i
 .scale-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px;font-size:12px;font-weight:600}
 .scale-tools #verticalScale{width:auto;min-width:110px;height:30px;font-size:12px}
 #scaleInfo{font-weight:400;color:var(--muted)}
+.profile-view :is(.report-head,.title-band,.notes){display:none}
+#profileCharts{overflow-x:auto;color:#000}
+.pf-page{min-width:1050px;container-type:inline-size;font-family:"Century Gothic",Arial,sans-serif}
+.pf-sheet{font-size:.82cqw}
+.pf-sheet header,.pf-meta{display:flex;align-items:center;justify-content:space-between}
+.pf-sheet header b{display:inline-block;width:8.2cqw}
+.pf-logos{display:flex;gap:.8cqw;align-items:center;margin-right:1cqw}
+.pf-logos img{width:4.6cqw;height:3.1cqw}
+.pf-logos img:nth-child(3){width:6.2cqw}
+.pf-sheet h2,.pf-sheet h3{text-align:center;margin:0;padding:.3cqw;border-top:3px double black;font-size:1.25cqw;text-decoration:underline}
+.pf-sheet h3{color:#31869b;border-block:1px solid black;font-size:1.05cqw;text-decoration:none}
+.pf-meta{padding:.15cqw 1cqw .15cqw 0;border-bottom:1px solid black;line-height:1.35}
+.pf-meta>div:not(:first-child){padding-top:1cqw}
+.pf-meta b{font-size:.76cqw}
+.pf-meta strong{color:#31869b;font-size:.96cqw}
+.pf-pier{width:8.2%;display:grid;text-align:center}
+.pf-sheet table{width:100%;table-layout:fixed;border-collapse:collapse;text-align:center;margin-top:1.4cqw;font:inherit;color:inherit}
+.pf-sheet :is(td,th){border:1px solid #000;padding:.12cqw;height:1.4cqw;line-height:1.1}
+.pf-sheet th{font-size:.68cqw}
+.pf-sheet .pf-codes th{border:0}
+.pf-calc{background:#b7dee8}.pf-final{background:#b8cce4}
+.pf-notes{font-size:.75cqw;line-height:1.4;margin:4px 0}
+@media print{
+  #profileCharts{overflow:visible}
+  .pf-page{min-width:0;break-inside:avoid;width:86%;margin:auto}
+  .pf-sheet :is(td,th){padding:.04cqw;height:1.32cqw}
+  .pf-sheet table{margin-top:.4cqw}
+  .profile-view .signatures{width:86%;margin-inline:auto!important}
+  .pf-page+.pf-page{break-before:page}
+  .pf-page svg{margin:2px 0!important;height:24mm}
+}
